@@ -1,0 +1,67 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.so
+.Python
+.venv/
+venv/
+env/
+
+# Secrets & Local config（关键：永不提交真 Key）
+.env
+.env.local
+.env.*.local
+
+# Node / Frontend 构建产物
+node_modules/
+dist/
+.vite/
+.cache/
+*.tsbuildinfo
+*.local
+
+# Vite service worker 调试目录
+frontend/.service/
+
+# Logs（日志、错误、运行痕迹）
+*.log
+*_log.txt
+*_err.txt
+backend_log.txt
+backend_err.txt
+frontend_log.txt
+frontend_err.txt
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+service.log
+
+# 归档目录（历史方案，不入仓）
+_archive/
+
+# 大体积媒体/模型产物
+*.mp4
+*.avi
+*.mkv
+*.hdf5
+*.bin
+*.pkl
+
+# 操作系统
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+$RECYCLE.BIN/
+
+# IDE / 编辑器
+.vscode/
+.idea/
+*.swp
+*.swo
+*.swn
+*~
