@@ -21,6 +21,7 @@ B岗核心模块：负责车辆说明书、故障码、车载功能文档的语�
 import os
 import logging
 import pickle
+import hashlib
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -185,6 +186,9 @@ class VehicleKnowledgeBase:
                 self.documents = pickle.load(f)
 
             self._init_embedding()
+            # 从已加载文档重新拟合 IDF，保证跨进程检索一致
+            if getattr(self, "_embedding_obj", None) is not None:
+                self._embedding_obj.fit([d["content"] for d in self.documents])
             self._loaded = True
             self._offline = False
         except ImportError:
@@ -206,6 +210,8 @@ class VehicleKnowledgeBase:
 
         # 向量化
         texts = [d["content"] for d in docs]
+        if getattr(self, "_embedding_obj", None) is not None:
+            self._embedding_obj.fit(texts)
         try:
             embeddings = self._embed_texts(texts)
         except Exception as e:
@@ -238,48 +244,45 @@ class VehicleKnowledgeBase:
 
     def _init_embedding(self):
         """
-        初始化 embedding 函数。
-        优先使用 DeepSeek/豆包 API embedding，不可用时降级到本地 sentence-transformers。
+        初始化 embedding 函数（优先级从高到低）：
+          1. 本地 sentence-transformers（多语言模型，支持中文，离线/首次需联网下模型）
+          2. 纯 numpy 字符级 n-gram TF-IDF（零依赖兜底，永远可用，离线）
+
+        说明：DeepSeek / 多数国产大模型【不提供】embeddings 端点，调用会 404，
+        故不再走远程 embedding，避免构建索引时整库降级为 0 文档。
         """
         if self.embedding_fn is not None:
             return
 
-        # 尝试方法1：使用 OpenAI 兼容的 embedding（DeepSeek/豆包）
-        try:
-            from modules.ai.deepseek_client import deepseek_client
-            # DeepSeek API 使用 openai 兼容接口
-            client = deepseek_client.client
-
-            def _remote_embed(texts: list[str]):
-                resp = client.embeddings.create(
-                    model="deepseek-embedding",  # DeepSeek 向量模型；豆包可改为对应 embedding 模型
-                    input=texts,
-                )
-                import numpy as np
-                return np.array([d.embedding for d in resp.data], dtype=np.float32)
-
-            self.embedding_fn = _remote_embed
-            logger.info("使用远程 Embedding API")
-            return
-        except Exception as e:
-            logger.warning(f"远程 Embedding 不可用: {e}，尝试本地模型")
-
-        # 尝试方法2：本地 sentence-transformers
+        # 方法1：本地 sentence-transformers（首选，语义检索效果最好）
         try:
             from sentence_transformers import SentenceTransformer
             model = SentenceTransformer("paraphrase-multilingual-MiniLM-L12-v2")
 
-            def _local_embed(texts: list[str]):
+            def _local_embed(texts):
+                import numpy as np
                 return model.encode(texts, convert_to_numpy=True).astype("float32")
 
+            _local_embed(["__probe__"])  # 立即验证模型可加载，避免建索引时才失败
             self.embedding_fn = _local_embed
+            self._embedding_obj = None
             logger.info("使用本地 SentenceTransformer Embedding")
             return
         except Exception as e:
-            logger.warning(f"本地 Embedding 不可用: {e}")
+            logger.warning(f"本地 SentenceTransformer 不可用: {e}，使用字符级兜底")
 
-        # 方法3：最终降级 - TF-IDF 伪向量（不支持 FAISS，降级到关键词）
+        # 方法2：纯 numpy 字符级 n-gram TF-IDF（零依赖，离线，跨进程稳定）
+        try:
+            self._embedding_obj = _CharNgramEmbedding(dim=1024, ngram=(1, 2))
+            self.embedding_fn = lambda texts: self._embedding_obj.encode(texts)
+            logger.info("使用本地字符级 n-gram Embedding（零依赖兜底）")
+            return
+        except Exception as e:
+            logger.warning(f"字符级 Embedding 初始化失败: {e}")
+
+        # 方法3：最终降级 - 无 embedding，仅关键词匹配
         self.embedding_fn = None
+        self._embedding_obj = None
         logger.warning("无可用的 Embedding 方案，依赖关键词匹配")
 
     def _embed_texts(self, texts: list[str]):
@@ -375,6 +378,65 @@ class VehicleKnowledgeBase:
             "抱歉，当前无法查询车辆知识库。请确保网络连接正常，"
             "或查阅车辆随车说明书。您也可以联系售后服务中心获取帮助。"
         )
+
+
+class _CharNgramEmbedding:
+    """纯 numpy 字符级 n-gram TF-IDF 向量化器（零依赖 / 离线 / 跨进程稳定）。
+
+    把文本切成字符 unigram+bigram，用 hashlib 稳定哈希映射到固定维度向量，
+    做 TF-IDF 加权 + L2 归一化。不依赖 transformers / tensorflow / 联网，
+    因此在任何环境（含当前本地与阿里云服务器）都能跑通 FAISS 检索。
+    """
+
+    def __init__(self, dim: int = 1024, ngram=(1, 2)):
+        import numpy as np
+        self._np = np
+        self.dim = dim
+        self.min_n, self.max_n = ngram
+        self.idf = {}
+        self._fitted = False
+
+    def _ngrams(self, text):
+        text = "".join(ch for ch in text if not ch.isspace())
+        grams = set()
+        n = len(text)
+        for k in range(self.min_n, self.max_n + 1):
+            for i in range(n - k + 1):
+                grams.add(text[i:i + k])
+        return grams
+
+    def fit(self, corpus):
+        np = self._np
+        df = {}
+        for doc in corpus:
+            for g in self._ngrams(doc):
+                df[g] = df.get(g, 0) + 1
+        n_docs = max(len(corpus), 1)
+        self.idf = {
+            g: float(np.log((n_docs + 1) / (c + 1)) + 1.0)
+            for g, c in df.items()
+        }
+        self._fitted = True
+        return self
+
+    def encode(self, texts):
+        np = self._np
+        if isinstance(texts, str):
+            texts = [texts]
+        out = []
+        for text in texts:
+            vec = np.zeros(self.dim, dtype=np.float32)
+            norm_sq = 0.0
+            for g in self._ngrams(text):
+                w = self.idf.get(g, 1.0)
+                # 用 hashlib 保证跨进程哈希稳定（避免 PYTHONHASHSEED 随机化导致向量错位）
+                h = int(hashlib.md5(g.encode("utf-8")).hexdigest(), 16) % self.dim
+                vec[h] += w
+                norm_sq += w * w
+            nrm = np.sqrt(norm_sq) + 1e-9
+            vec /= nrm
+            out.append(vec)
+        return np.array(out, dtype=np.float32)
 
 
 # ── 全局单例 ──

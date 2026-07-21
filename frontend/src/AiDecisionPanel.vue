@@ -248,7 +248,7 @@ function connectWS() {
   if (ws && ws.readyState === WebSocket.OPEN) return
 
   try {
-    ws = new WebSocket('ws://localhost:8000/ws/driver_interact')
+    ws = new WebSocket('/ws/driver_interact')
 
     ws.onopen = () => {
       wsConnected.value = true

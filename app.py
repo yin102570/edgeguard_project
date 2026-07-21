@@ -28,6 +28,10 @@ if sys.platform == 'win32' and hasattr(sys.stdout, 'reconfigure'):
 logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(message)s")
 logger = logging.getLogger(__name__)
 
+# 后端地址：本地默认 127.0.0.1:8000；部署到远程服务器时通过环境变量覆盖，
+# 例如：  set BACKEND_URL=http://<ECS公网IP>   （走 nginx 80 端口）
+BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
+
 # ── AI 决策层（始终可用）──
 from modules.ai.edge_cloud_router import get_router
 from modules.ai.langgraph_orchestrator import Orchestrator
@@ -289,7 +293,7 @@ class EdgeGuardApp:
 
         # ── 1. 确认后端已启动 ──
         try:
-            req = urllib.request.Request("http://127.0.0.1:8000/api/health")
+            req = urllib.request.Request(f"{BACKEND_URL}/api/health")
             urllib.request.urlopen(req, timeout=2)
         except Exception:
             logger.error("后端未启动！请先在 backend/ 目录运行:")
@@ -397,7 +401,7 @@ class EdgeGuardApp:
                             "context_type": "camera_stream"
                         }).encode("utf-8")
                         req = urllib.request.Request(
-                            "http://127.0.0.1:8000/api/analyze",
+                            f"{BACKEND_URL}/api/analyze",
                             data=payload,
                             headers={"Content-Type": "application/json; charset=utf-8"}
                         )

@@ -116,7 +116,7 @@ async function sendCommand() {
 
   try {
     // 2. 调后端 /api/voice/process
-    const r = await fetch('http://localhost:8000/api/voice/process', {
+    const r = await fetch('/api/voice/process', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text }),
@@ -157,7 +157,7 @@ async function sendCommand() {
 function playTTS(text) {
   if (!text) return
   try {
-    const audio = new Audio(`http://localhost:8000/api/tts?text=${encodeURIComponent(text)}`)
+    const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`)
     audio.volume = 0.8
     audio.play().catch(() => {})
   } catch (e) {}
@@ -165,7 +165,7 @@ function playTTS(text) {
 
 async function checkModuleStatus() {
   try {
-    const r = await fetch('http://localhost:8000/api/voice/state')
+    const r = await fetch('/api/voice/state')
     if (r.ok) {
       const d = await r.json()
       moduleStatus.value = d.modules || moduleStatus.value
@@ -176,7 +176,7 @@ async function checkModuleStatus() {
 onMounted(() => {
   checkModuleStatus()
   // 拉一次当前 location 写入问候语
-  fetch('http://localhost:8000/api/location', {
+  fetch('/api/location', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({}),

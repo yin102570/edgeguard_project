@@ -1,5 +1,10 @@
-"""摄像头引擎 — 采集 + HUD + 状态推送"""
-import time, logging, threading, cv2, numpy as np
+"""摄像头引擎 — 采集 + HUD + 状态推送
+
+说明：在「本地摄像头 + 远程服务器」混合部署中，服务器端通常没有摄像头，
+通过环境变量 CAMERA_ENABLED=0 可彻底跳过本引擎（cv2 也改为懒加载，
+服务器即使不装 opencv/mediapipe 也能正常启动后端）。
+"""
+import os, time, logging, threading
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +24,7 @@ def set_landmarks(show: bool):
 def _loop(ws_manager):
     global _frame, _state
 
+    import cv2, numpy as np
     from modules.vision.face_tracker import FaceTracker
     from modules.ai.local_decision_engine import decide_locally
 
@@ -146,6 +152,9 @@ def _loop(ws_manager):
 
 def start(ws):
     global _running, _thread
+    if os.getenv("CAMERA_ENABLED", "1") == "0":
+        logger.info("CAMERA_ENABLED=0，跳过服务器端摄像头引擎（使用本地 app.py 推流）")
+        return
     if _running: return
     _running = True
     _thread = threading.Thread(target=_loop, args=(ws,), daemon=True)

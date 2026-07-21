@@ -232,7 +232,7 @@ async function sendToBackend(text: string) {
   errorMsg.value = ''
 
   try {
-    const resp = await fetch('http://localhost:8000/api/interaction/query', {
+    const resp = await fetch('/api/interaction/query', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

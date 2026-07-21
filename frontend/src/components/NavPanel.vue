@@ -290,13 +290,13 @@ async function updateLocation(lat, lon, updateMap = true) {
   }
   try {
     // 1. 写 location_store
-    await fetch('http://localhost:8000/api/location', {
+    await fetch('/api/location', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ lat, lon }),
     })
     // 2. 立即拉一次环境（不等 15s 周期）
-    const r = await fetch('http://localhost:8000/api/environment', {
+    const r = await fetch('/api/environment', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ lat, lon }),
@@ -315,7 +315,7 @@ async function planRoute() {
   if (!dest) return
   planning.value = true
   try {
-    const r = await fetch('http://localhost:8000/api/navigation/route', {
+    const r = await fetch('/api/navigation/route', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ destination: dest, lat: currentLat.value, lon: currentLon.value }),
@@ -359,7 +359,7 @@ async function planRoute() {
 async function fetchEnv() {
   try {
     // 用 GPS 坐标拉环境
-    const r = await fetch('http://localhost:8000/api/environment', {
+    const r = await fetch('/api/environment', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ lat: currentLat.value, lon: currentLon.value }),

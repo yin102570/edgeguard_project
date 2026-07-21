@@ -92,7 +92,7 @@ const insightMsg = ref('')
 const isOffline = ref(false)
 setInterval(async () => {
   try {
-    const r = await fetch('http://localhost:8000/api/status')
+    const r = await fetch('/api/status')
     isOffline.value = (await r.json()).offline_mode
   } catch(e) { isOffline.value = true }
 }, 10000)
@@ -115,7 +115,7 @@ async function triggerInsight(reason) {
     if (ad && ad.severity === 'severe') context += '，严重分心'
     context += `。触发原因: ${reason}`
 
-    const r = await fetch('http://localhost:8000/api/drive/insight', {
+    const r = await fetch('/api/drive/insight', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         gaze_pattern: context,
@@ -192,7 +192,7 @@ function speak(text) {
   if (!text) return
   try {
     if (!audioEl) { audioEl = new Audio(); audioEl.volume = 0.8 }
-    audioEl.src = `http://localhost:8000/api/tts?text=${encodeURIComponent(text)}`
+    audioEl.src = `/api/tts?text=${encodeURIComponent(text)}`
     audioEl.play().catch(() => {})
   } catch(e) {}
 }
@@ -226,7 +226,7 @@ async function genReport() {
   reportLoading.value = true
   try {
     const mins = (Date.now() - stats.value.startTime) / 60000
-    const r = await fetch('http://localhost:8000/api/drive/report', {
+    const r = await fetch('/api/drive/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -272,7 +272,7 @@ let dashboardTimer = null
 // 兜底：每 3 秒调一次 dashboard/state，确保仪表盘不卡死（camera 失败时也有数据）
 async function refreshDashboardState() {
   try {
-    const r = await fetch('http://localhost:8000/api/dashboard/state?need=driver_state,environment', { cache: 'no-store' })
+    const r = await fetch('/api/dashboard/state?need=driver_state,environment', { cache: 'no-store' })
     if (!r.ok) return
     const d = await r.json()
     // 1. 驾驶员状态：只在当前 driverState 未更新时用（避免覆盖 camera 实时数据）
@@ -303,7 +303,7 @@ async function refreshCamera() {
   try {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 2000)
-    const resp = await fetch(`http://localhost:8000/api/camera/frame?t=${Date.now()}&landmarks=${landmarksEnabled ? '1' : '0'}`, {
+    const resp = await fetch(`/api/camera/frame?t=${Date.now()}&landmarks=${landmarksEnabled ? '1' : '0'}`, {
       signal: controller.signal
     })
     clearTimeout(timeout)
